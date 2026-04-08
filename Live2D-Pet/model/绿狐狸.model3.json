@@ -1,0 +1,36 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "绿狐狸.moc3",
+		"Textures": [
+			"绿狐狸.4096/texture_00.png",
+			"绿狐狸.4096/texture_01.png"
+		],
+		"Physics": "绿狐狸.physics3.json",
+		"DisplayInfo": "绿狐狸.cdi3.json",
+		"Expressions": [
+			{"Name": "持扇", "File": "持扇.exp3.json"},
+			{"Name": "脸黑", "File": "脸黑.exp3.json"},
+			{"Name": "脸红", "File": "脸红.exp3.json"},
+			{"Name": "扇风", "File": "扇风.exp3.json"},
+			{"Name": "扇子开闭", "File": "扇子开闭.exp3.json"},
+			{"Name": "星星眼", "File": "星星眼.exp3.json"},
+			{"Name": "眩晕开闭", "File": "眩晕开闭.exp3.json"}
+		]
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": []
+		},
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		}
+	]
+}

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>绿狐狸 - 沉浸式Live2D守护官</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/6.5.2/browser/pixi.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display/dist/cubism4.min.js"></script>
+  <style>
+    body { 
+      margin: 0; 
+      overflow: hidden; 
+      height: 100vh; 
+      background: radial-gradient(circle at 50% 20%, #0b3d32 0%, #051c17 50%, #010a08 100%); 
+      font-family: 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif; 
+      touch-action: none; 
+      color: #e2e8f0; 
+    }
+    .glass { 
+      background: rgba(13, 40, 35, 0.35); 
+      backdrop-filter: blur(20px); 
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(45, 212, 191, 0.15); 
+    }
+    ::-webkit-scrollbar { display: none; }
+    #chat-container { 
+      margin-top: 70px; 
+      height: 38vh; 
+      max-height: 38vh; 
+      overflow-y: auto; 
+      scroll-behavior: smooth; 
+      position: relative; 
+      z-index: 20; 
+    }
+    .bubble { 
+      max-width: 85%; 
+      animation: fadeIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; 
+      line-height: 1.6; 
+      font-size: 15px; 
+    }
+    .bubble-ai { 
+      background: linear-gradient(145deg, rgba(13, 148, 136, 0.35), rgba(15, 118, 110, 0.2)); 
+      border-left: 3px solid #2dd4bf; 
+    }
+    .bubble-user { 
+      background: rgba(255, 255, 255, 0.1); 
+      align-self: flex-end; 
+    }
+    @keyframes fadeIn { 
+      from { opacity: 0; transform: translateY(15px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+    #live2d-wrapper { 
+      position: absolute; 
+      bottom: 85px; 
+      left: 0; 
+      width: 100vw; 
+      height: 52vh; 
+      pointer-events: none; 
+      z-index: 30; 
+    }
+    #live2d-canvas { 
+      width: 100%; 
+      height: 100%; 
+      pointer-events: auto; 
+    }
+    .action-btn { 
+      background: rgba(20, 184, 166, 0.15); 
+      border: 1px solid rgba(20, 184, 166, 0.4); 
+      border-radius: 6px; 
+      padding: 4px 8px; 
+      font-size: 11px; 
+      cursor: pointer; 
+    }
+    #action-modal > div { 
+      background: rgba(13, 40, 35, 0.6); 
+      backdrop-filter: blur(10px); 
+    }
+
+    /* 装饰贴纸 */
+    @keyframes float {
+      0% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(5deg); }
+      100% { transform: translateY(0px) rotate(0deg); }
+    }
+    .sticker {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0.15;
+      animation: float 6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col">
+  <!-- 背景贴纸装饰 -->
+  <div class="sticker top-20 left-10 w-24 h-24">🍃</div>
+  <div class="sticker bottom-40 right-10 w-16 h-16" style="animation-delay: -3s;">🦊</div>
+
+  <div class="absolute top-0 w-full px-5 py-4 flex justify-between items-center z-40">
+    <div class="flex items-center gap-2"> 
+      <span class="text-xl">🦊</span> 
+      <h1 class="text-emerald-300 font-bold text-sm bg-clip-text text-transparent bg-gradient-to-r from-emerald-200 to-teal-400">小绿的灵界庭院</h1> 
+    </div>
+    <div class="flex gap-2">
+      <button onclick="openActionModal()" class="glass px-3 py-1 rounded-full text-xs text-teal-200 shadow-sm border-teal-500/20">🎮 探测器</button>
+      <button onclick="resetMemory()" class="glass px-3 py-1 rounded-full text-xs text-emerald-100/70 border-white/10">🔄 重置</button>
+    </div>
+  </div>
+
+  <div id="action-modal" class="hidden fixed inset-0 z-50 flex items-start justify-start p-6">
+    <div class="glass w-full max-w-xs rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+      <div class="flex justify-between items-center border-b border-teal-500/30 pb-2"> 
+        <h2 class="text-sm font-bold text-teal-300">动作探测器</h2> 
+        <button onclick="closeActionModal()" class="text-gray-400 text-xl leading-none">&times;</button> 
+      </div>
+      <div id="exp-list" class="flex flex-wrap gap-2 max-h-40 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <div id="chat-container" class="w-full p-4 flex flex-col gap-4"></div>
+  <div id="live2d-wrapper"><canvas id="live2d-canvas"></canvas></div>
+
+  <div class="absolute bottom-0 w-full p-4 z-40 pb-6">
+    <div class="glass flex gap-2 items-center rounded-full p-1.5 pl-5 shadow-lg border-white/20">
+      <input type="text" id="userInput" placeholder="向小绿传音..." class="flex-1 bg-transparent text-sm outline-none text-emerald-50 placeholder-emerald-100/30" onkeypress="if(event.key === 'Enter') sendMessage()">
+      <button onclick="sendMessage()" class="bg-teal-500 px-6 py-2 rounded-full text-sm font-bold text-white shadow-lg active:scale-95 transition-transform">发送</button>
+    </div>
+  </div>
+
+<script>
+  const API_URL = 'https://linkapi.cc/v1/chat/completions';
+  const API_KEY = 'Bearer sk-HyOpjYh3BMxqmbuUtlZiQNOS5t3r7c0ul1xY9oxjTvOrJnoq';
+  const MODEL_NAME = 'kimi-k2.5';
+  
+  // 严格化的提示词，强制单动作输出
+  const SYSTEM_PROMPT = `你叫小绿，是一只优雅、聪慧的绿狐狸。
+要求：
+1. 第一人称回复，语气优雅带点傲娇。
+2. 每次回复控制在3句话内。
+3. 【核心要求】：每轮对话你必须且只能在回复中包含【唯一一个】括号动作。严禁连续输出多个动作。
+动作库：(持扇)、(脸黑)、(脸红)、(扇风)、(扇子开闭)、(星星眼)、(眩晕开闭)。`;
+
+  let chatHistory = JSON.parse(localStorage.getItem('petChatHistory')) || [];
+  let actionResetTimer = null;
+  const wrapper = document.getElementById('live2d-wrapper');
+  const canvas = document.getElementById('live2d-canvas');
+  const app = new PIXI.Application({ view: canvas, transparent: true, autoStart: true, resizeTo: wrapper, resolution: window.devicePixelRatio || 1, autoDensity: true });
+  
+  let l2dModel;
+
+  function updateModelSize() {
+      if (!l2dModel) return;
+      l2dModel.scale.set(1);
+      const scale = Math.min(app.screen.width / l2dModel.width, app.screen.height / l2dModel.height) * 0.95;
+      l2dModel.scale.set(scale); 
+      l2dModel.anchor.set(0.5, 1); 
+      l2dModel.x = app.screen.width / 2;
+      l2dModel.y = app.screen.height + (15 * scale); 
+  }
+  app.renderer.on('resize', updateModelSize);
+
+  async function initLive2D() {
+    try {
+      let modelUrl = 'model/绿狐狸.model3.json';
+      if (window.location.protocol === 'blob:') modelUrl = 'https://cdn.jsdelivr.net/gh/guansss/pixi-live2d-display@master/test/assets/haru/haru_greeter_t03.model3.json';
+      l2dModel = await PIXI.live2d.Live2DModel.from(modelUrl);
+      app.stage.addChild(l2dModel);
+      updateModelSize();
+      
+      // 模型加载完后，如果历史记录为空，触发欢迎动作
+      if (chatHistory.length === 1 && chatHistory[0].role === 'assistant') {
+          parseAction(chatHistory[0].content);
+      }
+    } catch (e) { console.error(e); }
+  }
+  initLive2D();
+
+  window.onload = () => {
+    // 加载历史记录
+    chatHistory.forEach(msg => renderMessage(msg.role, msg.content, false));
+    
+    // 如果没有历史记录，添加欢迎语言
+    if(chatHistory.length === 0) {
+      const welcomeMsg = "(持扇) 终于见到主人了，小绿可是等了很久呢。🍃";
+      renderMessage('assistant', welcomeMsg, true);
+      chatHistory.push({role: 'assistant', content: welcomeMsg});
+      localStorage.setItem('petChatHistory', JSON.stringify(chatHistory));
+    }
+    
+    setTimeout(() => {
+        const container = document.getElementById('chat-container');
+        container.scrollTop = container.scrollHeight;
+    }, 100);
+  };
+
+  function openActionModal() {
+    const modal = document.getElementById('action-modal');
+    const expList = document.getElementById('exp-list');
+    expList.innerHTML = '';
+    if (!l2dModel) return;
+    const exps = l2dModel.internalModel.settings.expressions || [];
+    exps.forEach(e => {
+        const btn = document.createElement('button');
+        btn.className = 'action-btn text-emerald-100 hover:bg-teal-500/20 transition-colors';
+        btn.innerText = e.Name;
+        btn.onclick = () => { 
+            l2dModel.expression(e.Name); 
+            triggerReset(3000); // 探测器点击也遵循3秒重置
+        };
+        expList.appendChild(btn);
+    });
+    modal.classList.remove('hidden');
+  }
+  function closeActionModal() { document.getElementById('action-modal').classList.add('hidden'); }
+
+  // 动作重置计时器逻辑
+  function triggerReset(ms) {
+    if (actionResetTimer) clearTimeout(actionResetTimer);
+    actionResetTimer = setTimeout(() => {
+        if (l2dModel) {
+            l2dModel.expression(""); // 清空表情，恢复默认状态
+            console.log("动作已自动重置为待机状态");
+        }
+    }, ms);
+  }
+
+  async function sendMessage() {
+    const inputEl = document.getElementById('userInput');
+    const text = inputEl.value.trim();
+    if (!text) return;
+    inputEl.value = '';
+    renderMessage('user', text);
+    chatHistory.push({ role: 'user', content: text });
+    
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': API_KEY },
+        body: JSON.stringify({ model: MODEL_NAME, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...chatHistory] })
+      });
+      const data = await response.json();
+      const aiReply = data.choices[0].message.content;
+      renderMessage('assistant', aiReply);
+      chatHistory.push({ role: 'assistant', content: aiReply });
+      localStorage.setItem('petChatHistory', JSON.stringify(chatHistory));
+      parseAction(aiReply);
+    } catch (e) { 
+      renderMessage('assistant', '(脸黑) 哎呀，灵力被干扰了，传音失败...'); 
+      parseAction("(脸黑)");
+    }
+  }
+
+  function renderMessage(role, text, doScroll = true) {
+    const div = document.createElement('div');
+    div.className = `glass rounded-2xl p-4 text-[14px] bubble ${role === 'user' ? 'bubble-user border border-white/10' : 'bubble-ai shadow-emerald-900/20'}`;
+    div.innerHTML = role === 'assistant' ? `<div class="text-teal-300 text-xs mb-1 font-bold tracking-widest">小绿 🦊</div>${text}` : text;
+    const container = document.getElementById('chat-container');
+    container.appendChild(div);
+    if (doScroll) container.scrollTop = container.scrollHeight;
+  }
+
+  function parseAction(text) {
+    if (!l2dModel) return;
+    // 使用正则只匹配第一个括号内容
+    const match = text.match(/[\(（\[【](.*?)[\)）\]】]/);
+    if (match) {
+        const act = match[1].trim();
+        const exps = l2dModel.internalModel.settings.expressions || [];
+        // 查找最匹配的表情名称
+        const target = exps.find(e => e.Name.includes(act) || act.includes(e.Name));
+        if (target) {
+            console.log("执行动作:", target.Name);
+            l2dModel.expression(target.Name);
+            triggerReset(3000); // 3秒后自动恢复
+        }
+    }
+  }
+
+  function resetMemory() { 
+    if(confirm("确定要饮下‘忘川水’清除所有记忆吗？")) {
+        localStorage.removeItem('petChatHistory'); 
+        location.reload(); 
+    }
+  }
+</script>
+</body>
+</html>
